@@ -1,0 +1,40 @@
+# ProtQC Docker Compose
+#
+# Usage:
+#   docker compose run protqc analyze protein.pdb
+#   docker compose run protqc batch designs/
+#
+# GPU: Requires NVIDIA Container Toolkit (nvidia-docker2)
+#   https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html
+
+services:
+  protqc:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      # Mount local data directory for input/output
+      - ./data:/app/data
+      - ./results:/app/results
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+    working_dir: /app
+
+  # CPU-only variant (no GPU required, slower MD)
+  protqc-cpu:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ./data:/app/data
+      - ./results:/app/results
+    environment:
+      - CUDA_VISIBLE_DEVICES=""
+    working_dir: /app

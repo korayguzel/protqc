@@ -1,0 +1,43 @@
+# ProtQC — Production Dependencies
+# All packages are MIT/LGPL/Apache 2.0 — zero academic licenses required.
+#
+# Core (always needed)
+pyyaml>=6.0
+numpy>=1.26.0
+rich>=13.7.0
+jinja2>=3.1.0
+
+# AI chat assistant (multi-provider LLM gateway)
+litellm>=1.40.0
+
+# Structure prediction (ESMFold — MIT)
+fair-esm>=2.0.0
+
+# MD simulation (OpenMM — MIT/LGPL)
+openmm>=8.1.0
+
+# PDB structure repair (fixes missing atoms/termini in AI-predicted PDBs)
+pdbfixer>=1.9
+
+# Trajectory analysis (MDTraj — LGPL)
+mdtraj>=1.10.0
+
+# Alternative trajectory analysis
+MDAnalysis>=2.7.0
+
+# Solvent accessibility (FreeSASA — MIT)
+freesasa>=2.2.0
+
+# Bioinformatics utilities
+biopython>=1.84
+
+# Data and visualization
+pandas>=2.2.0
+matplotlib>=3.9.0
+seaborn>=0.13.0
+scipy>=1.13.0
+scikit-learn>=1.5.0
+
+# General utilities
+requests>=2.32.0
+tqdm>=4.66.0

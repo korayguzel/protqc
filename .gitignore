@@ -1,0 +1,47 @@
+
+# ── Tool artifacts (never commit) ──
+.gsd/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+*.code-workspace
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+dist/
+build/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+*.egg
+.venv/
+venv/
+.pytest_cache/
+target/
+vendor/
+*.log
+coverage/
+.cache/
+tmp/
+
+# Simulation trajectory files (large binaries)
+*.dcd
+*.xtc
+*.trr
+
+# Conda/Miniforge installers
+Miniforge*.sh
+
+# Personal reference docs
+.reference/
+
+# Claude Code internals
+.bg-shell/
+.claude/

@@ -1,0 +1,61 @@
+# ProtQC — Verification Thresholds & Risk Scoring Configuration
+#
+# Evidence-based values from published de novo protein design validation studies.
+# Researchers should tune these for specific protein families or design methods.
+#
+# Risk score: 0.0 = perfect, 1.0 = certain failure
+# Verdict: PASS < pass_threshold, WARNING < warn_threshold, FAIL >= warn_threshold
+
+structure_scorer:
+  plddt_min: 70                # AF2/ESMFold: >80 high confidence, >70 acceptable
+                               # (Jumper et al. 2021; RFdiffusion uses pLDDT>80)
+  pae_max: 10.0                # Maximum predicted aligned error (Angstrom)
+
+physics_verifier:
+  md_duration_ns: 10                   # Default MD simulation length
+  md_rmsd_max_angstrom: 3.0           # <2Å highly stable, 2-3Å acceptable, >3Å unstable
+                                       # (Lindorff-Larsen et al. 2011; Dauparas et al. 2022)
+  md_rmsd_drift_max_angstrom: 2.0     # Continuous drift >2Å = unfolding signal
+                                       # (Raval et al. 2012; Ferruz et al. 2022)
+  md_rmsf_core_max_angstrom: 2.0      # Max core residue RMSF
+
+cavity:
+  fpocket_total_volume_max_cubic_angstrom: 1500  # >1500ų suspicious for small monomers
+                                                  # (Le Guilloux et al. 2009)
+  fpocket_druggability_min: 0.0                  # Min druggability score (0 = no filter)
+  fpocket_score_min_filter: 0.2                  # Min fpocket score for significant pocket
+  fpocket_druggability_min_filter: 0.1           # Min druggability for significant pocket
+  fpocket_volume_per_residue_max: 5.0            # Max suspicious volume per residue (ų/aa)
+  fpocket_suspicious_volume_min: 800             # Buried void >600-800ų = structural defect
+                                                  # (Schmidtke et al. 2010; Le Guilloux et al. 2009)
+  fpocket_suspicious_druggability_max: 0.4       # Drug Score <0.4 = non-functional pocket
+                                                  # (Schmidtke et al. 2010)
+
+surface:
+  sasa_polar_ratio_min: 0.55   # Soluble proteins ~72% polar; <55% = aggregation risk
+                               # (Miller et al. 1987; Levy 2010)
+  sasa_polar_ratio_max: 0.85   # >85% polar = too hydrophilic for stable fold
+                               # (Levy 2010; Trevino et al. 2007)
+
+hbond:
+  persistence_min_pct: 70      # Backbone H-bonds >80-90% = stable, >60-70% = acceptable
+                               # (Dauparas et al. 2022; Ferruz et al. 2022)
+
+secondary_structure:
+  preservation_min_pct: 75     # DSSP loss >20-30% = partial unfolding
+                               # (Kabsch & Sander 1983; Ferruz et al. 2022)
+
+# Risk scoring weights — sum to 1.0
+# Weights reflect predictive value from Garcia et al. 2026 benchmarks
+risk_weights:
+  plddt: 0.12                  # pLDDT alone is a poor filter (Garcia et al. 2026)
+  md_rmsd: 0.29                # Physics-based metrics most informative
+  cavity: 0.12                 # fpocket not designed for void QC (Le Guilloux et al. 2009)
+  hbond_persistence: 0.24      # Backbone H-bonds highly indicative of stability
+  ss_preservation: 0.18        # DSSP loss strongly correlates with unfolding
+  sasa_ratio: 0.05             # Qualitative indicator, low weight
+
+# Verdict thresholds — literature uses stricter filters for de novo designs
+verdicts:
+  pass_threshold: 0.30         # Below this → PASS
+  warn_threshold: 0.50         # Below this → WARNING, at or above → FAIL
