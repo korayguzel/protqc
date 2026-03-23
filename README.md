@@ -108,7 +108,7 @@ protqc
 protqc chat
 ```
 
-Chat supports 8 providers via LiteLLM: **OpenAI**, **Anthropic**, **Google**, **DeepSeek**, **OpenRouter**, **Moonshot**, **MiniMax**, **Zhipu**.
+The AI chat assistant uses your own API key (pay-as-you-go). Supported providers: OpenAI, Anthropic, Google, DeepSeek ($0.28/M tokens — most affordable), OpenRouter, Moonshot, MiniMax, Zhipu. Configure on first run with `protqc chat`.
 
 ## Installation
 
@@ -201,7 +201,7 @@ ProtQC is a rapid pre-screening tool, not a substitute for comprehensive computa
 
 ## Roadmap
 
-**v0.2.0** — Benchmark dataset (25 proteins, Garcia/Hermosilla/Chevalier), Colab MCP integration, weight calibration, replica runs
+**v0.2.0** — Benchmark dataset (25 proteins, Garcia/Hermosilla/Chevalier), Colab MCP integration, weight calibration, replica runs, OAuth authentication support for subscription-based API access (Claude Pro, ChatGPT Plus)
 
 **v0.3.0** — Thermal stability prediction, MultiQC-style batch reports, Nextflow/Snakemake templates, REST API
 
