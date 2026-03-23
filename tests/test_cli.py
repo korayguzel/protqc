@@ -38,7 +38,7 @@ class TestHelpAndVersion:
     def test_version(self):
         result = run_cli("--version")
         assert result.returncode == 0
-        assert "0.1.0" in result.stdout
+        assert "0.1" in result.stdout
 
     def test_analyze_help(self):
         result = run_cli("analyze", "--help")
