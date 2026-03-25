@@ -51,7 +51,7 @@ SHELL ["conda", "run", "-n", "protqc", "/bin/bash", "-c"]
 WORKDIR /app
 COPY . /app
 
-# Install ProtQC with all dependencies (pip-only: freesasa, litellm, etc.)
+# Install ProtQC with all dependencies (pip-only: freesasa, openai, etc.)
 RUN pip install --no-cache-dir -e ".[all,dev]"
 
 # Verify installation

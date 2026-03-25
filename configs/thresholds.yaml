@@ -37,6 +37,15 @@ surface:
   sasa_polar_ratio_max: 0.85   # >85% polar = too hydrophilic for stable fold
                                # (Levy 2010; Trevino et al. 2007)
 
+aggregation:
+  neighbor_radius_A: 10.0          # Radius for CA neighbor counting (surface detection)
+  neighbor_count_surface_max: 16   # Fewer neighbors than this → surface-exposed
+  cluster_distance_A: 8.0          # Max CA-CA distance for patch clustering
+  min_patch_size: 3                # Minimum residues to count as a patch
+  patch_size_ref: 15               # Reference largest patch size for score normalization
+  fraction_ref: 0.45               # Reference exposed hydrophobic fraction
+  count_ref: 5                     # Reference patch count
+
 hbond:
   persistence_min_pct: 70      # Backbone H-bonds >80-90% = stable, >60-70% = acceptable
                                # (Dauparas et al. 2022; Ferruz et al. 2022)

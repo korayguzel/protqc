@@ -17,6 +17,7 @@ from typing import Any
 
 from protqc.config import load_config
 from protqc.scoring import calculate_risk_score
+from protqc.tools.aggregation_tool import AggregationAnalyzer
 from protqc.tools.fpocket_tool import FpocketAnalyzer
 from protqc.tools.freesasa_tool import FreeSASAAnalyzer
 from protqc.tools.hbond_tool import HBondAnalyzer
@@ -96,6 +97,14 @@ def run_pipeline(
     tool_results.append(sasa_result)
     if sasa_result["success"]:
         metrics.update(sasa_result["metrics"])
+
+    # --- Step 3b: Aggregation propensity ---
+    with stage("aggregation"):
+        agg = AggregationAnalyzer(config)
+        agg_result = agg.analyze(pdb_path)
+    tool_results.append(agg_result)
+    if agg_result["success"]:
+        metrics.update(agg_result["metrics"])
 
     # --- Steps 4-6: MD-dependent tools ---
     trajectory_path: str | None = None
@@ -205,11 +214,11 @@ def _generate_report(
     pdb_path: Path,
     sequence: str | None,
 ) -> str | None:
-    """Generate an LLM-based report using Ollama via LiteLLM (if available)."""
+    """Generate an LLM-based report using Ollama (if available)."""
     try:
-        import litellm
+        from openai import OpenAI
     except ImportError:
-        logger.warning("litellm not installed, skipping report generation")
+        logger.warning("openai SDK not installed, skipping report generation")
         return None
 
     prompt = (
@@ -232,8 +241,9 @@ def _generate_report(
     )
 
     try:
-        response = litellm.completion(
-            model="ollama/qwen3:8b",
+        client = OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+        response = client.chat.completions.create(
+            model="qwen3:8b",
             messages=[{"role": "user", "content": prompt}],
             temperature=0.1,
             max_tokens=2048,

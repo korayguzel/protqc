@@ -17,7 +17,7 @@ from protqc.chat import (
     TOOL_SCHEMAS,
     _MD_DURATION_MAX,
     _MD_DURATION_MIN,
-    _build_model_string,
+    _build_client,
     _display_tool_fallback,
     _sanitize_md_duration,
     _serialize_assistant_msg,
@@ -220,22 +220,29 @@ class TestVerdictVerification:
 # ---------------------------------------------------------------------------
 
 
-class TestModelString:
-    def test_bare_model_name(self):
-        config = {"provider": "anthropic", "model": "claude-sonnet-4-6"}
-        assert _build_model_string(config) == "anthropic/claude-sonnet-4-6"
+class TestBuildClient:
+    @mock.patch("protqc.chat.OpenAI")
+    def test_returns_client_and_model(self, mock_openai_cls):
+        config = {"provider": "deepseek", "model": "deepseek-chat", "api_key": "sk-test"}
+        client, model = _build_client(config)
+        assert model == "deepseek-chat"
+        mock_openai_cls.assert_called_once_with(
+            api_key="sk-test", base_url="https://api.deepseek.com",
+        )
 
-    def test_already_prefixed(self):
-        config = {"provider": "openai", "model": "openai/gpt-4o"}
-        assert _build_model_string(config) == "openai/gpt-4o"
+    @mock.patch("protqc.chat.OpenAI")
+    def test_openai_no_base_url(self, mock_openai_cls):
+        config = {"provider": "openai", "model": "gpt-4o", "api_key": "sk-test"}
+        _build_client(config)
+        mock_openai_cls.assert_called_once_with(api_key="sk-test", base_url=None)
 
-    def test_openrouter_nested_prefix(self):
-        config = {"provider": "openrouter", "model": "openrouter/deepseek/deepseek-chat"}
-        assert _build_model_string(config) == "openrouter/deepseek/deepseek-chat"
-
-    def test_deepseek(self):
-        config = {"provider": "deepseek", "model": "deepseek/deepseek-chat"}
-        assert _build_model_string(config) == "deepseek/deepseek-chat"
+    @mock.patch("protqc.chat.OpenAI")
+    def test_openrouter_base_url(self, mock_openai_cls):
+        config = {"provider": "openrouter", "model": "deepseek/deepseek-chat", "api_key": "sk-test"}
+        _build_client(config)
+        mock_openai_cls.assert_called_once_with(
+            api_key="sk-test", base_url="https://openrouter.ai/api/v1",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -249,17 +256,19 @@ class TestProviders:
             assert "default_model" in info
             assert "env_var" in info
 
-    def test_default_models_include_prefix(self):
+    def test_all_providers_have_base_url(self):
         for name, info in PROVIDERS.items():
-            assert "/" in info["default_model"], f"{name} default_model missing prefix"
+            assert "base_url" in info, f"{name} missing base_url"
 
     def test_openai_config(self):
         assert PROVIDERS["openai"]["env_var"] == "OPENAI_API_KEY"
-        assert PROVIDERS["openai"]["default_model"] == "openai/gpt-4o"
+        assert PROVIDERS["openai"]["default_model"] == "gpt-4o"
+        assert PROVIDERS["openai"]["base_url"] is None
 
     def test_deepseek_config(self):
         assert PROVIDERS["deepseek"]["env_var"] == "DEEPSEEK_API_KEY"
-        assert PROVIDERS["deepseek"]["default_model"] == "deepseek/deepseek-chat"
+        assert PROVIDERS["deepseek"]["default_model"] == "deepseek-chat"
+        assert "deepseek.com" in PROVIDERS["deepseek"]["base_url"]
 
 
 # ---------------------------------------------------------------------------
@@ -301,50 +310,54 @@ class TestMetricExplanations:
 
 
 class TestChatLoop:
-    def _make_mock_litellm(self):
-        """Create a mock litellm module."""
+    def _make_mock_client(self):
+        """Create a mock OpenAI client."""
         return mock.MagicMock()
 
     @mock.patch("protqc.chat.load_ai_config")
     @mock.patch("protqc.chat.Prompt")
-    def test_simple_conversation(self, mock_prompt, mock_load_config):
+    @mock.patch("protqc.chat._build_client")
+    def test_simple_conversation(self, mock_build, mock_prompt, mock_load_config):
         """Test basic chat loop with a non-tool response."""
         mock_load_config.return_value = {
-            "provider": "ollama",
-            "model": "llama3",
+            "provider": "openai",
+            "model": "gpt-4o",
+            "api_key": "sk-test123",
         }
+
+        mock_client = self._make_mock_client()
+        mock_build.return_value = (mock_client, "gpt-4o")
 
         mock_prompt.ask = mock.Mock(side_effect=["hello", "/quit"])
 
         mock_msg = mock.Mock()
         mock_msg.tool_calls = None
         mock_msg.content = "Hello! I'm ProtQC Assistant."
-        mock_choice = mock.Mock()
-        mock_choice.message = mock_msg
         mock_response = mock.Mock()
-        mock_response.choices = [mock_choice]
+        mock_response.choices = [mock.Mock(message=mock_msg)]
 
-        mock_litellm = self._make_mock_litellm()
-        mock_litellm.completion.return_value = mock_response
+        mock_client.chat.completions.create.return_value = mock_response
 
-        with mock.patch.dict("sys.modules", {"litellm": mock_litellm}):
-            from protqc.chat import run_chat
+        from protqc.chat import run_chat
+        run_chat({"risk_weights": {}, "verdicts": {}})
 
-            run_chat({"risk_weights": {}, "verdicts": {}})
-
-        mock_litellm.completion.assert_called_once()
-        # Verify max_tokens is set to prevent infinite generation
-        call_kwargs = mock_litellm.completion.call_args
+        mock_client.chat.completions.create.assert_called_once()
+        call_kwargs = mock_client.chat.completions.create.call_args
         assert call_kwargs.kwargs.get("max_tokens") == 1024
 
     @mock.patch("protqc.chat.load_ai_config")
     @mock.patch("protqc.chat.Prompt")
-    def test_tool_call_flow(self, mock_prompt, mock_load_config):
+    @mock.patch("protqc.chat._build_client")
+    def test_tool_call_flow(self, mock_build, mock_prompt, mock_load_config):
         """Test that tool calls are dispatched and followed up."""
         mock_load_config.return_value = {
-            "provider": "ollama",
-            "model": "llama3",
+            "provider": "openai",
+            "model": "gpt-4o",
+            "api_key": "sk-test123",
         }
+
+        mock_client = self._make_mock_client()
+        mock_build.return_value = (mock_client, "gpt-4o")
 
         mock_prompt.ask = mock.Mock(side_effect=["explain plddt", "/quit"])
 
@@ -357,47 +370,35 @@ class TestChatLoop:
         mock_msg1 = mock.Mock()
         mock_msg1.tool_calls = [mock_tool_call]
         mock_msg1.content = None
-        mock_msg1.model_dump.return_value = {
-            "role": "assistant",
-            "content": None,
-            "tool_calls": [{
-                "id": "call_123",
-                "type": "function",
-                "function": {"name": "explain_metric", "arguments": '{"metric_name": "plddt"}'},
-            }],
-        }
 
         # Second response: interpretation
         mock_msg2 = mock.Mock()
         mock_msg2.tool_calls = None
         mock_msg2.content = "pLDDT measures prediction confidence."
 
-        mock_choice1 = mock.Mock()
-        mock_choice1.message = mock_msg1
-        mock_choice2 = mock.Mock()
-        mock_choice2.message = mock_msg2
-
-        mock_litellm = self._make_mock_litellm()
-        mock_litellm.completion.side_effect = [
-            mock.Mock(choices=[mock_choice1]),
-            mock.Mock(choices=[mock_choice2]),
+        mock_client.chat.completions.create.side_effect = [
+            mock.Mock(choices=[mock.Mock(message=mock_msg1)]),
+            mock.Mock(choices=[mock.Mock(message=mock_msg2)]),
         ]
 
-        with mock.patch.dict("sys.modules", {"litellm": mock_litellm}):
-            from protqc.chat import run_chat
+        from protqc.chat import run_chat
+        run_chat({"risk_weights": {}, "verdicts": {}})
 
-            run_chat({"risk_weights": {}, "verdicts": {}})
-
-        assert mock_litellm.completion.call_count == 2
+        assert mock_client.chat.completions.create.call_count == 2
 
     @mock.patch("protqc.chat.load_ai_config")
     @mock.patch("protqc.chat.Prompt")
-    def test_fallback_on_null_content(self, mock_prompt, mock_load_config):
+    @mock.patch("protqc.chat._build_client")
+    def test_fallback_on_null_content(self, mock_build, mock_prompt, mock_load_config):
         """When LLM returns content=None after tool call, show raw result."""
         mock_load_config.return_value = {
-            "provider": "ollama",
-            "model": "llama3",
+            "provider": "openai",
+            "model": "gpt-4o",
+            "api_key": "sk-test123",
         }
+
+        mock_client = self._make_mock_client()
+        mock_build.return_value = (mock_client, "gpt-4o")
 
         mock_prompt.ask = mock.Mock(side_effect=["explain plddt", "/quit"])
 
@@ -416,28 +417,29 @@ class TestChatLoop:
         mock_msg2.tool_calls = None
         mock_msg2.content = None
 
-        mock_litellm = self._make_mock_litellm()
-        mock_litellm.completion.side_effect = [
+        mock_client.chat.completions.create.side_effect = [
             mock.Mock(choices=[mock.Mock(message=mock_msg1)]),
             mock.Mock(choices=[mock.Mock(message=mock_msg2)]),
         ]
 
-        with mock.patch.dict("sys.modules", {"litellm": mock_litellm}):
-            from protqc.chat import run_chat
+        from protqc.chat import run_chat
+        run_chat({"risk_weights": {}, "verdicts": {}})
 
-            # Should not raise — should display fallback
-            run_chat({"risk_weights": {}, "verdicts": {}})
-
-        assert mock_litellm.completion.call_count == 2
+        assert mock_client.chat.completions.create.call_count == 2
 
     @mock.patch("protqc.chat.load_ai_config")
     @mock.patch("protqc.chat.Prompt")
-    def test_fallback_on_followup_error(self, mock_prompt, mock_load_config):
+    @mock.patch("protqc.chat._build_client")
+    def test_fallback_on_followup_error(self, mock_build, mock_prompt, mock_load_config):
         """When second LLM call fails, show raw tool result."""
         mock_load_config.return_value = {
-            "provider": "ollama",
-            "model": "llama3",
+            "provider": "openai",
+            "model": "gpt-4o",
+            "api_key": "sk-test123",
         }
+
+        mock_client = self._make_mock_client()
+        mock_build.return_value = (mock_client, "gpt-4o")
 
         mock_prompt.ask = mock.Mock(side_effect=["explain plddt", "/quit"])
 
@@ -450,19 +452,15 @@ class TestChatLoop:
         mock_msg1.tool_calls = [mock_tool_call]
         mock_msg1.content = None
 
-        mock_litellm = self._make_mock_litellm()
-        mock_litellm.completion.side_effect = [
+        mock_client.chat.completions.create.side_effect = [
             mock.Mock(choices=[mock.Mock(message=mock_msg1)]),
             Exception("Connection refused"),
         ]
 
-        with mock.patch.dict("sys.modules", {"litellm": mock_litellm}):
-            from protqc.chat import run_chat
+        from protqc.chat import run_chat
+        run_chat({"risk_weights": {}, "verdicts": {}})
 
-            # Should not raise — should show error + fallback
-            run_chat({"risk_weights": {}, "verdicts": {}})
-
-        assert mock_litellm.completion.call_count == 2
+        assert mock_client.chat.completions.create.call_count == 2
 
 
 # ---------------------------------------------------------------------------

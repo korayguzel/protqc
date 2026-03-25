@@ -29,9 +29,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-chat = ["litellm>=1.40.0"]
+chat = ["openai>=1.30.0"]
 all = [
-    "litellm>=1.40.0",
+    "openai>=1.30.0",
     "fair-esm>=2.0.0",
     "openmm>=8.1.0",
     "pdbfixer>=1.9",

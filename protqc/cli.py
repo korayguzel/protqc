@@ -558,10 +558,10 @@ def cmd_batch(args: argparse.Namespace) -> None:
 def cmd_chat(args: argparse.Namespace) -> None:
     """Handle the 'chat' subcommand."""
     try:
-        import litellm  # noqa: F401
+        import openai  # noqa: F401
     except ImportError:
         print(
-            "Error: litellm is required for the chat command.\n"
+            "Error: openai is required for the chat command.\n"
             "Install it with: pip install 'protqc[chat]'",
             file=sys.stderr,
         )

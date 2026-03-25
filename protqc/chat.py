@@ -1,8 +1,9 @@
 """
 ProtQC AI Chat Assistant — natural-language interface for protein analysis.
 
-Uses LiteLLM as a multi-provider LLM gateway with function-calling to invoke
-ProtQC tools. The LLM interprets results but never fabricates metrics.
+Uses the OpenAI SDK as a multi-provider gateway (via base_url) with
+function-calling to invoke ProtQC tools. The LLM interprets results
+but never fabricates metrics.
 
 Usage:
     from protqc.chat import run_chat
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from openai import OpenAI
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
@@ -35,36 +37,44 @@ AI_CONFIG_PATH = Path.home() / ".protqc" / "ai_config.yaml"
 
 PROVIDERS: dict[str, dict[str, Any]] = {
     "openai": {
-        "default_model": "openai/gpt-4o",
+        "default_model": "gpt-4o",
         "env_var": "OPENAI_API_KEY",
+        "base_url": None,
     },
     "anthropic": {
-        "default_model": "anthropic/claude-sonnet-4-6",
+        "default_model": "claude-sonnet-4-6",
         "env_var": "ANTHROPIC_API_KEY",
+        "base_url": "https://api.anthropic.com/v1",
     },
     "google": {
-        "default_model": "gemini/gemini-2.5-flash",
+        "default_model": "gemini-2.5-flash",
         "env_var": "GEMINI_API_KEY",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
     },
     "deepseek": {
-        "default_model": "deepseek/deepseek-chat",
+        "default_model": "deepseek-chat",
         "env_var": "DEEPSEEK_API_KEY",
+        "base_url": "https://api.deepseek.com",
     },
     "openrouter": {
-        "default_model": "openrouter/deepseek/deepseek-chat",
+        "default_model": "deepseek/deepseek-chat",
         "env_var": "OPENROUTER_API_KEY",
+        "base_url": "https://openrouter.ai/api/v1",
     },
     "moonshot": {
-        "default_model": "moonshot/kimi-k2.5",
+        "default_model": "kimi-k2.5",
         "env_var": "MOONSHOT_API_KEY",
+        "base_url": "https://api.moonshot.cn/v1",
     },
     "minimax": {
-        "default_model": "minimax/MiniMax-M2.1",
+        "default_model": "MiniMax-M2.1",
         "env_var": "MINIMAX_API_KEY",
+        "base_url": "https://api.minimax.chat/v1",
     },
     "zhipu": {
-        "default_model": "zhipu/glm-4",
+        "default_model": "glm-4",
         "env_var": "ZHIPU_API_KEY",
+        "base_url": "https://open.bigmodel.cn/api/paas/v4",
     },
 }
 
@@ -522,27 +532,25 @@ _CHAT_BANNER = (
 )
 
 
-def _build_model_string(ai_config: dict) -> str:
-    """Build the LiteLLM model string from provider config.
+def _build_client(ai_config: dict) -> tuple[Any, str]:
+    """Build an OpenAI client and model name from provider config.
 
-    If the model already contains a '/' (e.g. 'openai/gpt-4o'), use it
-    as-is. Otherwise, prepend the provider name as the LiteLLM prefix.
+    Returns:
+        (client, model_name) tuple.
     """
     provider = ai_config["provider"]
-    model = ai_config["model"]
-    if "/" in model:
-        return model
-    return f"{provider}/{model}"
-
-
-def _set_api_key(ai_config: dict) -> None:
-    """Set the appropriate environment variable for the provider's API key."""
-    provider = ai_config["provider"]
     info = PROVIDERS.get(provider, {})
+    api_key = ai_config.get("api_key", "")
+    base_url = info.get("base_url")
+    model = ai_config["model"]
+
+    # Set env var as well (some providers check it)
     env_var = info.get("env_var")
-    api_key = ai_config.get("api_key")
     if env_var and api_key:
         os.environ[env_var] = api_key
+
+    client = OpenAI(api_key=api_key, base_url=base_url)
+    return client, model
 
 
 def _execute_tool_call(tool_call: Any, config: dict) -> tuple[str, str]:
@@ -697,15 +705,12 @@ def run_chat(config: dict) -> None:
     Args:
         config: ProtQC thresholds configuration dict.
     """
-    import litellm
-
     # Load or create AI config
     ai_config = load_ai_config()
     if ai_config is None:
         ai_config = run_setup_wizard()
 
-    _set_api_key(ai_config)
-    model = _build_model_string(ai_config)
+    client, model = _build_client(ai_config)
 
     # Initialize conversation
     messages: list[dict[str, Any]] = [
@@ -734,8 +739,7 @@ def run_chat(config: dict) -> None:
             break
         if user_input == "/settings":
             ai_config = run_setup_wizard()
-            _set_api_key(ai_config)
-            model = _build_model_string(ai_config)
+            client, model = _build_client(ai_config)
             continue
         if user_input == "/clear":
             messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -747,7 +751,7 @@ def run_chat(config: dict) -> None:
 
         # LLM call with tool schemas
         try:
-            response = litellm.completion(
+            response = client.chat.completions.create(
                 model=model,
                 messages=messages,
                 tools=TOOL_SCHEMAS,
@@ -798,7 +802,7 @@ def run_chat(config: dict) -> None:
 
             # Follow-up LLM call to interpret tool results
             try:
-                response = litellm.completion(
+                response = client.chat.completions.create(
                     model=model,
                     messages=messages,
                     tools=TOOL_SCHEMAS,

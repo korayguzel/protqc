@@ -5,6 +5,7 @@ Each tool module exposes a class that takes a PDB path
 (and optionally a trajectory path) and returns a ToolResult dict.
 """
 
+from protqc.tools.aggregation_tool import AggregationAnalyzer
 from protqc.tools.structure_scorer import StructurePredictor
 
 # Optional-dep tools: import succeeds even if the underlying library
@@ -35,6 +36,7 @@ except ImportError:
     pass
 
 __all__ = [
+    "AggregationAnalyzer",
     "StructurePredictor",
     "FpocketAnalyzer",
     "FreeSASAAnalyzer",
